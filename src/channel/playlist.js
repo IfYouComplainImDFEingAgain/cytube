@@ -1172,13 +1172,29 @@ PlaylistModule.prototype._leadLoop = function() {
     this._lastUpdate = Date.now();
     this._counter++;
 
+    /*
+     * SponsorBlock: with no leader the server owns the clock, so it skips.
+     * Jumping currentTime and sending the update at once puts every client
+     * well behind, and the normal sync path seeks them forward.
+     */
+    var skipped = false;
+    var sponsorblock = this.channel.modules.sponsorblock;
+    if (sponsorblock && !this.leader) {
+        var segment = sponsorblock.skipTarget(this.current.media);
+        if (segment) {
+            this.current.media.currentTime = segment.end;
+            sponsorblock.markSkipped(segment);
+            skipped = true;
+        }
+    }
+
     /**
      * Don't transition until 2 seconds after the end, to allow slightly
      * off-sync clients to catch up
      */
     if (this.current.media.currentTime >= this.current.media.seconds + 2) {
         this._playNext();
-    } else if(this._counter % UPDATE_INTERVAL == 0) {
+    } else if (skipped || this._counter % UPDATE_INTERVAL == 0) {
         this.sendMediaUpdate(this.channel.users);
     }
 };

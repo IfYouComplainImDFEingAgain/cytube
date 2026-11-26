@@ -95,6 +95,12 @@ var defaults = {
         enabled: false,
         "ffprobe-exec": "ffprobe"
     },
+    sponsorblock: {
+        enabled: false,
+        "api-url": "https://sponsor.ajay.app",
+        "channel-default": false,
+        "default-categories": ["sponsor", "selfpromo", "interaction"]
+    },
     "link-domain-blacklist": [],
     setuid: {
         enabled: false,

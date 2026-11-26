@@ -193,6 +193,20 @@ ffmpeg:
 # libav is used rather than ffmpeg proper), this is "avprobe"
   ffprobe-exec: 'ffprobe'
 
+# SponsorBlock (https://sponsor.ajay.app): skip sponsor segments in YouTube
+# items.  The server fetches segments from the SponsorBlock API, which therefore
+# sees this server's IP address and (by hash prefix) what is being played.
+# With no leader the server skips; with a leader, the leader's client does.
+# Each channel can turn it off and pick categories in its settings.
+sponsorblock:
+  enabled: false
+  api-url: 'https://sponsor.ajay.app'
+  # Whether channels that never touched the setting have it on
+  channel-default: false
+  # Categories for those channels.  Valid: sponsor, selfpromo, interaction,
+  # intro, outro, preview, hook, filler, music_offtopic
+  default-categories: ['sponsor', 'selfpromo', 'interaction']
+
 link-domain-blacklist: []
 
 # Drop root if started as root!!

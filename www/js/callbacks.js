@@ -794,6 +794,8 @@ const Callbacks = {
     },
 
     changeMedia: function(data) {
+        sponsorblockMediaChanged(data);
+
         if ($("body").hasClass("chatOnly") || $("#videowrap").length === 0) {
             return;
         }
@@ -843,6 +845,10 @@ const Callbacks = {
         }
 
         $("#currenttitle").text("Currently Playing: " + data.title);
+    },
+
+    sponsorSegments: function(data) {
+        sponsorblockSetSegments(data);
     },
 
     mediaUpdate: function(data) {

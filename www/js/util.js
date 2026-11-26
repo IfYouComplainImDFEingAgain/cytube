@@ -984,6 +984,8 @@ function handleModPermissions() {
     $("#cs-allow_voteskip").prop("checked", CHANNEL.opts.allow_voteskip);
     $("#cs-voteskip_ratio").val(CHANNEL.opts.voteskip_ratio);
     $("#cs-allow_dupes").prop("checked", CHANNEL.opts.allow_dupes);
+    $("#cs-sponsorblock").prop("checked", CHANNEL.opts.sponsorblock);
+    $("#cs-sponsorblock_categories").val((CHANNEL.opts.sponsorblock_categories || []).join(", "));
     $("#cs-torbanned").prop("checked", CHANNEL.opts.torbanned);
     $("#cs-block_anonymous_users").prop("checked", CHANNEL.opts.block_anonymous_users);
     $("#cs-allow_ascii_control").prop("checked", CHANNEL.opts.allow_ascii_control);

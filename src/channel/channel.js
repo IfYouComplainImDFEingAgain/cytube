@@ -157,6 +157,7 @@ Channel.prototype.initModules = function () {
         "./library"       : "library",
         "./playlist"      : "playlist",
         "./mediarefresher": "mediarefresher",
+        "./sponsorblock"  : "sponsorblock",
         "./voteskip"      : "voteskip",
         "./poll"          : "poll",
         "./kickban"       : "kickban",

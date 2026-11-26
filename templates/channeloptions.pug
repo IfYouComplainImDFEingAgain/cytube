@@ -67,6 +67,18 @@ mixin miscoptions
       +textbox-auto("cs-afk_timeout", "Auto-AFK Delay", "0 (disabled)")
       .form-group
         .col-sm-offset-4
+    h4 SponsorBlock
+    form.form-horizontal(action="javascript:void(0)")
+      +rcheckbox-auto("cs-sponsorblock", "Skip sponsor segments in YouTube videos")
+      +textbox-auto("cs-sponsorblock_categories", "Categories to skip", "sponsor, selfpromo, interaction")
+      .form-group
+        .col-sm-8.col-sm-offset-4
+          span.text-info
+            | Valid: sponsor, selfpromo, interaction, intro, outro, preview, hook, filler, music_offtopic.
+            | With no leader the server skips; with a leader, the leader's player does.
+            | Segment data:
+            |
+            a(href="https://sponsor.ajay.app", target="_blank", rel="noopener noreferrer") SponsorBlock
     h4 Chat Settings
     form.form-horizontal(action="javascript:void(0)")
       +rcheckbox-auto("cs-enable_link_regex", "Convert URLs in chat to links")

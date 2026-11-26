@@ -2,6 +2,7 @@ var ChannelModule = require("./module");
 var Config = require("../config");
 var Utilities = require("../utilities");
 var url = require("url");
+var SponsorBlock = require("./sponsorblock");
 
 function realTypeOf(thing) {
     return thing === null ? 'null' : typeof thing;
@@ -33,7 +34,11 @@ function OptionsModule(_channel) {
         playlist_max_per_user: 0,  // Maximum number of playlist items per user
         new_user_chat_delay: 0,      // Minimum account/IP age to chat
         new_user_chat_link_delay: 0, // Minimum account/IP age to post links
-        playlist_max_duration_per_user: 0 // Maximum total playlist time per user
+        playlist_max_duration_per_user: 0, // Maximum total playlist time per user
+        sponsorblock: Boolean(Config.get("sponsorblock.channel-default")), // Skip SponsorBlock segments in YouTube items
+        sponsorblock_categories: SponsorBlock.sanitizeCategories(
+            Config.get("sponsorblock.default-categories")
+        )                          // SponsorBlock categories to skip
     };
 
     this.supportsDirtyCheck = true;
@@ -60,6 +65,9 @@ OptionsModule.prototype.load = function (data) {
         this.opts.chat_antiflood_params.sustained
     );
     this.opts.afk_timeout = Math.min(86400 /* one day */, this.opts.afk_timeout);
+    this.opts.sponsorblock_categories = SponsorBlock.sanitizeCategories(
+        this.opts.sponsorblock_categories
+    );
     this.dirty = false;
 };
 
@@ -377,10 +385,55 @@ OptionsModule.prototype.handleSetOptions = function (user, data) {
         }
     }
 
+    var sponsorblockChanged = false;
+
+    if ("sponsorblock" in data) {
+        this.opts.sponsorblock = Boolean(data.sponsorblock);
+        sponsorblockChanged = true;
+        sendUpdate = true;
+    }
+
+    if ("sponsorblock_categories" in data) {
+        var cats = data.sponsorblock_categories;
+        if (typeof cats === "string") {
+            cats = cats.toLowerCase().split(/[\s,]+/).filter(Boolean);
+        }
+
+        if (!Array.isArray(cats) || cats.length > SponsorBlock.CATEGORIES.length * 2) {
+            user.socket.emit("validationError", {
+                target: "#cs-sponsorblock_categories",
+                message: "Expected a comma-separated list of categories"
+            });
+        } else {
+            var unknown = cats.filter(function (c) {
+                return SponsorBlock.CATEGORIES.indexOf(c) === -1;
+            });
+            if (unknown.length > 0) {
+                user.socket.emit("validationError", {
+                    target: "#cs-sponsorblock_categories",
+                    message: "Unknown categor" + (unknown.length > 1 ? "ies" : "y") + " " +
+                            JSON.stringify(unknown.join(", ").substring(0, 100)) +
+                            ". Valid: " + SponsorBlock.CATEGORIES.join(", ")
+                });
+            } else {
+                user.socket.emit("validationPassed", {
+                    target: "#cs-sponsorblock_categories"
+                });
+                this.opts.sponsorblock_categories = SponsorBlock.sanitizeCategories(cats);
+                sponsorblockChanged = true;
+                sendUpdate = true;
+            }
+        }
+    }
+
     this.channel.logger.log("[mod] " + user.getName() + " updated channel options");
     if (sendUpdate) {
         this.dirty = true;
         this.sendOpts(this.channel.users);
+    }
+
+    if (sponsorblockChanged && this.channel.modules.sponsorblock) {
+        this.channel.modules.sponsorblock.onOptionsChanged();
     }
 };
 
