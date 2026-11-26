@@ -6,8 +6,8 @@ mixin head()
   meta(name="description", content=siteDescription)
 
   title= siteTitle
-  link(href="/css/sticky-footer-navbar.css", rel="stylesheet")
-  link(href="/css/cytube.css", rel="stylesheet")
+  link(href="/css/sticky-footer-navbar.css?v=" + assetVersion, rel="stylesheet")
+  link(href="/css/cytube.css?v=" + assetVersion, rel="stylesheet")
   link(id="usertheme", href=DEFAULT_THEME, rel="stylesheet")
 
   if channelName
@@ -20,7 +20,7 @@ mixin head()
       var DEFAULT_THEME = '#{DEFAULT_THEME}';
       var CHANNELPATH = '#{channelPath}';
 
-  script(src="/js/theme.js")
+  script(src="/js/theme.js?v=" + assetVersion)
   //[if lt IE 9]
     <script src="https://oss.maxcdn.com/libs/html5shiv/3.7.0/html5shiv.js"></script>
     <script src="https://oss.maxcdn.com/libs/respond.js/1.3.0/respond.min.js"></script>

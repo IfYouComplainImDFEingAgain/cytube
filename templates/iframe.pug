@@ -4,8 +4,8 @@ html(lang="en")
     meta(charset="utf-8")
     meta(name="viewport", content="width=device-width, initial-scale=1.0")
     meta(name="referrer", content="same-origin")
-    link(rel="stylesheet", href="/css/video-js.css")
-    link(rel="stylesheet", href="/css/videojs-resolution-switcher.css")
+    link(rel="stylesheet", href="/css/video-js.css?v=" + assetVersion)
+    link(rel="stylesheet", href="/css/videojs-resolution-switcher.css?v=" + assetVersion)
     style.
       body { overflow-y: hidden }
   body
@@ -29,8 +29,8 @@ html(lang="en")
           }
           fn();
       }
-    script(src="/js/jquery-1.12.4.min.js")
-    script(src="/js/vjs/video.js")
-    script(src="/js/vjs/videojs-resolution-switcher.js")
-    script(src="/js/playerjs-0.0.12.js")
-    script(src="/js/player.js")
+    script(src="/js/jquery-1.12.4.min.js?v=" + assetVersion)
+    script(src="/js/vjs/video.js?v=" + assetVersion)
+    script(src="/js/vjs/videojs-resolution-switcher.js?v=" + assetVersion)
+    script(src="/js/playerjs-0.0.12.js?v=" + assetVersion)
+    script(src="/js/player.js?v=" + assetVersion)

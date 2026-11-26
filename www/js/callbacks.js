@@ -794,7 +794,11 @@ const Callbacks = {
     },
 
     changeMedia: function(data) {
-        sponsorblockMediaChanged(data);
+        // Guarded: if sponsorblock.js failed to load (e.g. a content
+        // blocker), media changes must keep working.
+        if (typeof sponsorblockMediaChanged === "function") {
+            sponsorblockMediaChanged(data);
+        }
 
         if ($("body").hasClass("chatOnly") || $("#videowrap").length === 0) {
             return;
@@ -848,7 +852,9 @@ const Callbacks = {
     },
 
     sponsorSegments: function(data) {
-        sponsorblockSetSegments(data);
+        if (typeof sponsorblockSetSegments === "function") {
+            sponsorblockSetSegments(data);
+        }
     },
 
     mediaUpdate: function(data) {
