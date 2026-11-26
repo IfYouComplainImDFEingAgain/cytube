@@ -160,6 +160,8 @@ function getCookie(res) {
 
 function testUrl(url, cb, params = { redirCount: 0, cookie: '' }) {
     const { redirCount, cookie } = params;
+    const rawAllowErr = require('./rawfile-whitelist').check(url);
+    if (rawAllowErr) return cb(rawAllowErr);
     var data = urlparse.parse(url);
     if (!/https:/.test(data.protocol)) {
         if (redirCount > 0) {
@@ -369,7 +371,7 @@ function reformatData(data) {
 exports.ffprobe = function ffprobe(filename, cb) {
     fflog("Spawning ffprobe for " + filename);
     var childErr;
-    var args = ["-show_streams", "-show_format", filename];
+    var args = ["-protocol_whitelist", "https,tls,tcp", "-format_whitelist", "mov,matroska,ogg,flv,mp3", "-show_streams", "-show_format", filename];
     if (USE_JSON) args = ["-of", "json"].concat(args);
     let child;
     try {

@@ -40,6 +40,8 @@ const AUDIO_ONLY_CONTENT_TYPES = new Set([
 ]);
 
 export function lookup(url, opts) {
+    const rawAllowErr = require('./rawfile-whitelist').check(url);
+    if (rawAllowErr) return Promise.reject(new ValidationError(rawAllowErr));
     if (!opts) opts = {};
     if (!opts.hasOwnProperty('timeout')) opts.timeout = 10000;
 
@@ -313,6 +315,8 @@ function parseURL(urlstring) {
 }
 
 function validateURL(urlstring) {
+    const rawAllowErr = require('./rawfile-whitelist').check(urlstring);
+    if (rawAllowErr) throw new ValidationError(rawAllowErr);
     let url;
     try {
         url = parseURL(urlstring);

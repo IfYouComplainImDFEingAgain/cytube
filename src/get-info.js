@@ -340,6 +340,7 @@ var Getters = {
 
     /* ffmpeg for raw files */
     fi: function (id, cb) {
+        id = require('./rawfile-whitelist').normalize(id);
         ffmpeg.query(id, function (err, data) {
             if (err) {
                 return cb(err);
