@@ -166,6 +166,7 @@ module.exports = {
         app.use(csrf.init(webConfig.getCookieDomain()));
         app.use(`/${chanPath}/:channel`, require('./middleware/ipsessioncookie').ipSessionCookieMiddleware);
         initializeLog(app);
+        require('./middleware/authelia-sso')(app, session);
         require('./middleware/authorize')(app, session);
 
         if (webConfig.getEnableGzip()) {
