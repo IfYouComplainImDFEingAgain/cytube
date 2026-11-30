@@ -23,6 +23,7 @@ window.YouTubePlayer = class YouTubePlayer extends Player
                     events:
                         onReady: @onReady.bind(this)
                         onStateChange: @onStateChange.bind(this)
+                        onPlaybackRateChange: @onPlaybackRateChange.bind(this)
                 )
             )
         )
@@ -31,12 +32,14 @@ window.YouTubePlayer = class YouTubePlayer extends Player
         @setMediaProperties(data)
         if @yt and @yt.ready
             @yt.loadVideoById(data.id, data.currentTime)
+            @applyPlaybackRate()
         else
             console.error('WTF?  YouTubePlayer::load() called but yt is not ready')
 
     onReady: ->
         @yt.ready = true
         @setVolume(VOLUME)
+        @applyPlaybackRate()
 
     onStateChange: (ev) ->
         # If you pause the video before the first PLAYING
@@ -54,6 +57,20 @@ window.YouTubePlayer = class YouTubePlayer extends Player
 
         if ev.data == YT.PlayerState.ENDED and CLIENT.leader
             socket.emit('playNext')
+
+        # A rate set before the video started may not have taken
+        if ev.data == YT.PlayerState.PLAYING and not CLIENT.leader
+            @applyPlaybackRate()
+
+    # The leader's speed is the channel's speed for the current video: the
+    # leader reports a change at once, and a synced follower who picks another
+    # speed from the YouTube menu is put back.
+    onPlaybackRateChange: (ev) ->
+        if CLIENT.leader
+            @playbackRate = ev.data
+            sendVideoUpdate()
+        else if USEROPTS.synch and ev.data != @playbackRate
+            @applyPlaybackRate()
 
     play: ->
         @paused = false
@@ -76,6 +93,20 @@ window.YouTubePlayer = class YouTubePlayer extends Player
                 # the player remains muted
                 @yt.unMute()
             @yt.setVolume(volume * 100)
+
+    setPlaybackRate: (rate) ->
+        @playbackRate = rate
+        @applyPlaybackRate()
+
+    applyPlaybackRate: ->
+        if not (@yt and @yt.ready)
+            return
+        if @yt.getPlaybackRate() == @playbackRate
+            return
+        # Some videos only offer 1x; asking for a rate they lack does nothing
+        # and would leave followers retrying on every state change.
+        if @playbackRate in @yt.getAvailablePlaybackRates()
+            @yt.setPlaybackRate(@playbackRate)
 
     setQuality: (quality) ->
         # https://github.com/calzoneman/sync/issues/726

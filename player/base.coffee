@@ -13,6 +13,7 @@ window.Player = class Player
         @mediaId = data.id
         @mediaType = data.type
         @mediaLength = data.seconds
+        @playbackRate = data.playbackRate or 1
 
     play: ->
         @paused = false
@@ -23,6 +24,10 @@ window.Player = class Player
     seekTo: (time) ->
 
     setVolume: (volume) ->
+
+    # Only players that can change speed override this; the rest stay at 1x,
+    # which is what the server enforces for their media types.
+    setPlaybackRate: (rate) ->
 
     getTime: (cb) ->
         cb(0)

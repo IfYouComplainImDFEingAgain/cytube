@@ -48,8 +48,16 @@ const TYPE_MEDIA_UPDATE = {
     id: "string",
     currentTime: "number",
     paused: "boolean,optional",
-    type: "string,optional"
+    type: "string,optional",
+    playbackRate: "number,optional"
 };
+
+/*
+ * Speeds a leader may set.  Only YouTube followers can apply a rate, so other
+ * types stay at 1x rather than having followers seek to keep up.
+ */
+const PLAYBACK_RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+const RATE_MEDIA_TYPES = ["yt"];
 
 const TYPE_CLONE_PLAYLIST = {
     name: "string"
@@ -305,6 +313,8 @@ PlaylistModule.prototype.resumeAutolead = function () {
         // In the past, people have reported stuck playlists because
         // they assigned leader, paused, then removed leader.
         this.current.media.paused = false;
+        // The server clock runs at 1x, so drop any speed the leader set.
+        this.current.media.playbackRate = 1;
         this.sendMediaUpdate(this.channel.users);
 
         if (!this._leadInterval && this.current.media.seconds > 0) {
@@ -870,6 +880,12 @@ PlaylistModule.prototype.handleUpdate = function (user, data) {
 
     media.currentTime = data.currentTime;
     media.paused = Boolean(data.paused);
+    if (RATE_MEDIA_TYPES.includes(media.type) &&
+            PLAYBACK_RATES.includes(data.playbackRate)) {
+        media.playbackRate = data.playbackRate;
+    } else {
+        media.playbackRate = 1;
+    }
     var update = media.getTimeUpdate();
     this._positionDirty = true;
 

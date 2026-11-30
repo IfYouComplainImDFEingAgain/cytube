@@ -14,6 +14,7 @@ function Media(id, title, seconds, type, meta) {
     this.meta = meta;
     this.currentTime = 0;
     this.paused = false;
+    this.playbackRate = 1;
 }
 
 Media.prototype = {
@@ -65,7 +66,8 @@ Media.prototype = {
     getTimeUpdate: function () {
         return {
             currentTime: this.currentTime,
-            paused: this.paused
+            paused: this.paused,
+            playbackRate: this.playbackRate
         };
     },
 
@@ -73,12 +75,14 @@ Media.prototype = {
         var packed = this.pack();
         packed.currentTime = this.currentTime;
         packed.paused = this.paused;
+        packed.playbackRate = this.playbackRate;
         return packed;
     },
 
     reset: function () {
         this.currentTime = 0;
         this.paused = false;
+        this.playbackRate = 1;
     }
 };
 

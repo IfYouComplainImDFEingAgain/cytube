@@ -76,6 +76,9 @@ window.handleMediaUpdate = (data) ->
     if CLIENT.leader or not USEROPTS.synch
         return
 
+    if typeof data.playbackRate is 'number'
+        PLAYER.setPlaybackRate(data.playbackRate)
+
     if data.paused and not PLAYER.paused
         PLAYER.seekTo(data.currentTime)
         PLAYER.pause()

@@ -1470,7 +1470,8 @@ function sendVideoUpdate() {
             id: PLAYER.mediaId,
             currentTime: seconds,
             paused: PLAYER.paused,
-            type: PLAYER.mediaType
+            type: PLAYER.mediaType,
+            playbackRate: PLAYER.playbackRate || 1
         });
     });
 }
