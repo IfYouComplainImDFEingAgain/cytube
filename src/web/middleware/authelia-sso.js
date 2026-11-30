@@ -12,6 +12,22 @@
  * of CYTUBE_AUTHELIA_TRUSTED_PROXIES. In this deployment CyTube is unpublished (only
  * the reverse proxy can reach it) and the proxy strips client-supplied Remote-*
  * headers, so this is defence in depth. Empty trusted-proxies list = SSO disabled.
+ *
+ * ACCOUNT LINKING: SSO only ever signs into accounts it created itself. Those carry
+ * SSO_MARKER in the password column instead of a bcrypt hash, so password login to
+ * them is impossible. A pre-existing local account with the same name is refused;
+ * otherwise anyone able to register locally could squat a name before its SSO owner
+ * first signs in, then share (and, via the admin group, escalate) that account.
+ * The marker is followed by random bytes because session.js mixes account.password
+ * into the session hash, so it must stay secret per account.
+ *
+ * CYTUBE_AUTHELIA_ADOPT_EXISTING=true lets SSO claim unmarked accounts (stamping
+ * the marker, which also kills their password and sessions). Use it once to migrate
+ * accounts provisioned before the marker existed, and only when nobody could have
+ * registered locally, then unset it.
+ *
+ * A password reset by email replaces the marker with a real hash; the account is
+ * then local and SSO stops linking to it.
  */
 
 import { setAuthCookie } from '../webserver';
@@ -25,6 +41,26 @@ const LOGGER = require('@calzoneman/jsli')('web/middleware/authelia-sso');
 
 const STATIC_RESOURCE = /\..+$/;
 const SESSION_LIFETIME_MS = 7 * 24 * 60 * 60 * 1000;
+// Never a bcrypt hash prefix ($2a$/$2b$/$2y$), so bcrypt.compare can't match it.
+const SSO_MARKER = '!sso$';
+const refusedNames = new Set();
+
+function isSsoAccount(user) {
+    return typeof user.password === 'string' && user.password.startsWith(SSO_MARKER);
+}
+
+// 5 + 54 = 59 chars, within the 60-char password column.
+function newSsoPassword() {
+    return SSO_MARKER + crypto.randomBytes(27).toString('hex');
+}
+
+function stampSsoAccount(user, cb) {
+    const pw = newSsoPassword();
+    db.query('UPDATE `users` SET password=? WHERE name=?', [pw, user.name], (err) => {
+        if (!err) user.password = pw;
+        cb(err);
+    });
+}
 
 function parseCIDRs(str) {
     return (str || '').split(',')
@@ -65,6 +101,11 @@ export default function initialize(app, _session) {
     const userHeader = process.env.CYTUBE_AUTHELIA_USER_HEADER || 'Remote-User';
     const groupsHeader = process.env.CYTUBE_AUTHELIA_GROUPS_HEADER || 'Remote-Groups';
     const adminGroup = process.env.CYTUBE_AUTHELIA_ADMIN_GROUP || '';
+    const adoptExisting = process.env.CYTUBE_AUTHELIA_ADOPT_EXISTING === 'true';
+    if (adoptExisting) {
+        LOGGER.warn('CYTUBE_AUTHELIA_ADOPT_EXISTING is on: SSO will claim existing ' +
+            'local accounts by name. Unset it once accounts are migrated.');
+    }
 
     LOGGER.info('Authelia trusted-header SSO enabled (header %s, %d trusted range(s))',
         userHeader, trusted.length);
@@ -85,28 +126,63 @@ export default function initialize(app, _session) {
             .split(',').map(s => s.trim()).filter(Boolean);
         const wantAdmin = !!adminGroup && groups.includes(adminGroup);
 
-        establishSession(req, res, name, email, wantAdmin, next);
+        establishSession(req, res, name, email, wantAdmin, adoptExisting, next);
     });
 }
 
-function establishSession(req, res, name, email, wantAdmin, next) {
+function establishSession(req, res, name, email, wantAdmin, adoptExisting, next) {
     db.users.getUser(name, (err, user) => {
         if (!err && user) {
-            return finishLogin(req, res, user, wantAdmin, next);
+            return linkExisting(req, res, user, wantAdmin, adoptExisting, next);
         }
-        // Not found — provision a shadow account with an unusable random password.
+        // Not found — provision a shadow account, then replace its bcrypt hash
+        // with the SSO marker.
         const randomPw = crypto.randomBytes(24).toString('hex');
         db.users.register(name, randomPw, email, req.realIP || '', (regErr) => {
-            // On success OR a race ("already taken"), re-fetch the account.
             db.users.getUser(name, (err2, user2) => {
                 if (err2 || !user2) {
                     LOGGER.warn('SSO provisioning failed for %s: %s', name, regErr || err2);
                     return next();
                 }
-                LOGGER.info('Provisioned SSO account %s', name);
-                finishLogin(req, res, user2, wantAdmin, next);
+                if (regErr) {
+                    // Lost a race: someone else created the name. Only link it if
+                    // it is an SSO account (or adoption is on).
+                    return linkExisting(req, res, user2, wantAdmin, adoptExisting, next);
+                }
+                stampSsoAccount(user2, (stampErr) => {
+                    if (stampErr) {
+                        LOGGER.error('Failed to mark SSO account %s: %s', name, stampErr);
+                        return next();
+                    }
+                    LOGGER.info('Provisioned SSO account %s', name);
+                    finishLogin(req, res, user2, wantAdmin, next);
+                });
             });
         });
+    });
+}
+
+function linkExisting(req, res, user, wantAdmin, adoptExisting, next) {
+    if (isSsoAccount(user)) {
+        return finishLogin(req, res, user, wantAdmin, next);
+    }
+    if (!adoptExisting) {
+        // The header arrives on every request; warn once per name.
+        const key = user.name.toLowerCase();
+        if (!refusedNames.has(key)) {
+            refusedNames.add(key);
+            LOGGER.warn('SSO refused for %s: a local (non-SSO) account has that name',
+                user.name);
+        }
+        return next();
+    }
+    stampSsoAccount(user, (err) => {
+        if (err) {
+            LOGGER.error('Failed to adopt account %s: %s', user.name, err);
+            return next();
+        }
+        LOGGER.info('Adopted existing account %s for SSO', user.name);
+        finishLogin(req, res, user, wantAdmin, next);
     });
 }
 
