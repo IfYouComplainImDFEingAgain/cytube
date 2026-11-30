@@ -9,9 +9,10 @@
  * visitor into both the web app AND Socket.IO — no password, no second login form.
  *
  * SECURITY: the header is trusted ONLY when the request's immediate TCP peer is one
- * of CYTUBE_AUTHELIA_TRUSTED_PROXIES. In this deployment CyTube is unpublished (only
- * the reverse proxy can reach it) and the proxy strips client-supplied Remote-*
- * headers, so this is defence in depth. Empty trusted-proxies list = SSO disabled.
+ * of CYTUBE_AUTHELIA_TRUSTED_PROXIES. That check is defence in depth, not a
+ * substitute for deploying correctly: CyTube must only be reachable through the
+ * proxy, and the proxy must strip client-supplied Remote-* headers. Empty
+ * trusted-proxies list = SSO disabled.
  *
  * ACCOUNT LINKING: SSO only ever signs into accounts it created itself. Those carry
  * SSO_MARKER in the password column instead of a bcrypt hash, so password login to
@@ -80,16 +81,19 @@ function peerInTrusted(remoteAddress, cidrs) {
     });
 }
 
-// True if a valid, unexpired cookie already exists for this exact user.
-function hasValidCookieFor(req, name) {
+// Calls back true if the request already carries a session for this exact user
+// that still verifies against the DB. Checking only name and expiry would leave
+// a user stuck on a dead cookie (password reset, account re-stamped) until it
+// expired: pages would show them logged in while Socket.IO rejected the session,
+// and SSO would never re-mint it.
+function hasValidSessionFor(req, name, cb) {
     const auth = req.signedCookies && req.signedCookies.auth;
-    if (!auth) return false;
-    const parts = auth.split(':');
-    if (parts.length < 4) return false;
-    const expiration = parseInt(parts[1], 10);
-    return parts[0].toLowerCase() === name.toLowerCase()
-        && Number.isFinite(expiration)
-        && Date.now() < expiration;
+    if (!auth || auth.split(':')[0].toLowerCase() !== name.toLowerCase()) {
+        return cb(false);
+    }
+    session.verifySession(auth, (err, account) => {
+        cb(!err && !!account && account.name.toLowerCase() === name.toLowerCase());
+    });
 }
 
 export default function initialize(app, _session) {
@@ -119,14 +123,16 @@ export default function initialize(app, _session) {
         const peer = req.socket && req.socket.remoteAddress;
         if (!peerInTrusted(peer, trusted)) return next();
 
-        if (hasValidCookieFor(req, name)) return next();
+        hasValidSessionFor(req, name, (valid) => {
+            if (valid) return next();
 
-        const email = req.header('Remote-Email') || '';
-        const groups = (req.header(groupsHeader) || '')
-            .split(',').map(s => s.trim()).filter(Boolean);
-        const wantAdmin = !!adminGroup && groups.includes(adminGroup);
+            const email = req.header('Remote-Email') || '';
+            const groups = (req.header(groupsHeader) || '')
+                .split(',').map(s => s.trim()).filter(Boolean);
+            const wantAdmin = !!adminGroup && groups.includes(adminGroup);
 
-        establishSession(req, res, name, email, wantAdmin, adoptExisting, next);
+            establishSession(req, res, name, email, wantAdmin, adoptExisting, next);
+        });
     });
 }
 
