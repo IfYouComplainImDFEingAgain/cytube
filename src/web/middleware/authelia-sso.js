@@ -76,8 +76,7 @@ function peerInTrusted(remoteAddress, cidrs) {
     let ip;
     try { ip = ipaddr.process(remoteAddress); } catch (e) { return false; }
     return cidrs.some(cidr => {
-        try { return ip.kind() === cidr[0].kind() && ip.match(cidr); }
-        catch (e) { return false; }
+        try { return ip.kind() === cidr[0].kind() && ip.match(cidr); } catch (e) { return false; }
     });
 }
 

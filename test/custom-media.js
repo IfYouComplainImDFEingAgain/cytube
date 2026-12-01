@@ -2,8 +2,31 @@ const assert = require('assert');
 const { validate, convert, lookup } = require('../lib/custom-media');
 const http = require('http');
 
+const WHITELIST_PATH = require.resolve('../lib/rawfile-whitelist');
+
+// rawfile-whitelist reads CYTUBE_RAWFILE_ALLOWED_HOSTS once at load time, and
+// custom-media requires it per call, so swapping the cached module swaps the
+// whitelist custom-media sees.
+function loadWhitelist(hosts) {
+    const saved = process.env.CYTUBE_RAWFILE_ALLOWED_HOSTS;
+    process.env.CYTUBE_RAWFILE_ALLOWED_HOSTS = hosts;
+    delete require.cache[WHITELIST_PATH];
+    const wl = require(WHITELIST_PATH);
+    if (saved === undefined) delete process.env.CYTUBE_RAWFILE_ALLOWED_HOSTS;
+    else process.env.CYTUBE_RAWFILE_ALLOWED_HOSTS = saved;
+    return wl;
+}
+
 describe('custom-media', () => {
     let valid, invalid;
+
+    before(() => {
+        loadWhitelist('example.com');
+    });
+
+    after(() => {
+        delete require.cache[WHITELIST_PATH];
+    });
     beforeEach(() => {
         invalid = valid = {
             title: 'Test Video',
@@ -87,7 +110,7 @@ describe('custom-media', () => {
         it('rejects invalid thumbnail URL', () => {
             invalid.thumbnail = 'http://example.com/thumb.jpg';
 
-            assert.throws(() => validate(invalid), /URL protocol must be HTTPS/);
+            assert.throws(() => validate(invalid), /Links must be plain https:\/\/host\/path URLs/);
         });
 
     });
@@ -114,7 +137,7 @@ describe('custom-media', () => {
         it('rejects invalid source URL', () => {
             invalid.sources[0].url = 'http://example.com/thumb.jpg';
 
-            assert.throws(() => validate(invalid), /URL protocol must be HTTPS/);
+            assert.throws(() => validate(invalid), /Links must be plain https:\/\/host\/path URLs/);
         });
 
         it('rejects unacceptable source contentType', () => {
@@ -164,7 +187,7 @@ describe('custom-media', () => {
         it('rejects invalid track URL', () => {
             invalid.textTracks[0].url = 'http://example.com/thumb.jpg';
 
-            assert.throws(() => validate(invalid), /URL protocol must be HTTPS/);
+            assert.throws(() => validate(invalid), /Links must be plain https:\/\/host\/path URLs/);
         });
 
         it('rejects unacceptable track contentType', () => {
@@ -190,19 +213,40 @@ describe('custom-media', () => {
         it('rejects non-URLs', () => {
             invalid.sources[0].url = 'not a url';
 
-            assert.throws(() => validate(invalid), /invalid URL/);
+            assert.throws(() => validate(invalid), /Links must be plain https:\/\/host\/path URLs/);
         });
 
         it('rejects non-https', () => {
             invalid.sources[0].url = 'http://example.com/thumb.jpg';
 
-            assert.throws(() => validate(invalid), /URL protocol must be HTTPS/);
+            assert.throws(() => validate(invalid), /Links must be plain https:\/\/host\/path URLs/);
+        });
+
+        it('rejects URLs with a port', () => {
+            invalid.sources[0].url = 'https://example.com:8443/thumb.jpg';
+
+            assert.throws(() => validate(invalid), /Links must be plain https:\/\/host\/path URLs/);
+        });
+
+        it('rejects hosts not on the whitelist', () => {
+            invalid.sources[0].url = 'https://evil.example.net/thumb.jpg';
+
+            assert.throws(() => validate(invalid), /can only be added from: example\.com/);
         });
 
         it('rejects IP addresses', () => {
             invalid.sources[0].url = 'https://0.0.0.0/thumb.jpg';
 
-            assert.throws(() => validate(invalid), /URL hostname must be a domain name/);
+            assert.throws(() => validate(invalid), /can only be added from: example\.com/);
+        });
+
+        it('rejects everything when the whitelist is empty', () => {
+            loadWhitelist('');
+            try {
+                assert.throws(() => validate(valid), /custom media links are disabled/);
+            } finally {
+                loadWhitelist('example.com');
+            }
         });
     });
 
@@ -272,6 +316,19 @@ describe('custom-media', () => {
     describe('#lookup', () => {
         let server;
         let serveFunc;
+        let realCheck;
+
+        // The test server is plain http on a port, which the whitelist never
+        // allows; stub it so these tests exercise the fetch logic itself.
+        before(() => {
+            const wl = require(WHITELIST_PATH);
+            realCheck = wl.check;
+            wl.check = () => null;
+        });
+
+        after(() => {
+            require(WHITELIST_PATH).check = realCheck;
+        });
 
         beforeEach(() => {
             serveFunc = function (req, res) {
@@ -285,6 +342,9 @@ describe('custom-media', () => {
         });
 
         afterEach(done => {
+            // Node's default keep-alive agent leaves idle sockets open,
+            // which would stall close() indefinitely.
+            server.closeAllConnections();
             server.close(() => done());
         });
 
@@ -422,6 +482,24 @@ describe('custom-media', () => {
                     error.message,
                     'Invalid URL "not valid"'
                 );
+            });
+        });
+
+        it('rejects URLs the whitelist rejects before fetching', () => {
+            const wl = require(WHITELIST_PATH);
+            wl.check = realCheck;
+            let fetched = false;
+            serveFunc = (req, res) => {
+                fetched = true;
+                res.end();
+            };
+            return lookup('http://127.0.0.1:10111/').then(() => {
+                throw new Error('Expected failure due to whitelist');
+            }).catch(error => {
+                assert.match(error.message, /Links must be plain https:\/\/host\/path URLs/);
+                assert.strictEqual(fetched, false);
+            }).finally(() => {
+                wl.check = () => null;
             });
         });
     });
